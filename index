@@ -1,0 +1,1677 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Suivi des Incidents Sécuritaires</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --color-bg: #0a0e14;
+            --color-surface: #151b24;
+            --color-surface-hover: #1a2230;
+            --color-border: #2a3441;
+            --color-text: #e6edf3;
+            --color-text-muted: #8b949e;
+            --color-accent: #58a6ff;
+            --color-terrorism: #ff6b6b;
+            --color-crime: #64b5f6;
+            --color-sociopolitical: #ffd93d;
+            --color-success: #4ade80;
+            --color-warning: #facc15;
+            --font-main: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            --font-mono: 'IBM Plex Mono', monospace;
+        }
+
+        body {
+            font-family: var(--font-main);
+            background: var(--color-bg);
+            color: var(--color-text);
+            line-height: 1.6;
+            overflow: hidden;
+        }
+
+        .app-container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        /* Header */
+        .header {
+            background: var(--color-surface);
+            border-bottom: 1px solid var(--color-border);
+            padding: 1rem 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        }
+
+        .header-title {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .header-title h1 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+        }
+
+        .header-badge {
+            background: var(--color-accent);
+            color: var(--color-bg);
+            padding: 0.25rem 0.75rem;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            font-family: var(--font-mono);
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 0.75rem;
+        }
+
+        .btn {
+            padding: 0.625rem 1.25rem;
+            border: none;
+            border-radius: 6px;
+            font-family: var(--font-main);
+            font-size: 0.875rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .btn-primary {
+            background: var(--color-accent);
+            color: var(--color-bg);
+        }
+
+        .btn-primary:hover {
+            background: #3d8fd1;
+            transform: translateY(-1px);
+        }
+
+        .btn-secondary {
+            background: var(--color-surface-hover);
+            color: var(--color-text);
+            border: 1px solid var(--color-border);
+        }
+
+        .btn-secondary:hover {
+            background: #212936;
+        }
+
+        /* Main Content */
+        .main-content {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* Filters Panel */
+        .filters-panel {
+            width: 320px;
+            background: var(--color-surface);
+            border-right: 1px solid var(--color-border);
+            padding: 1.5rem;
+            overflow-y: auto;
+        }
+
+        .filter-section {
+            margin-bottom: 1.5rem;
+        }
+
+        .filter-label {
+            display: block;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--color-text-muted);
+            margin-bottom: 0.5rem;
+        }
+
+        .filter-input,
+        .filter-select {
+            width: 100%;
+            padding: 0.625rem 0.875rem;
+            background: var(--color-bg);
+            border: 1px solid var(--color-border);
+            border-radius: 6px;
+            color: var(--color-text);
+            font-family: var(--font-main);
+            font-size: 0.875rem;
+            transition: border-color 0.2s;
+        }
+
+        .filter-input:focus,
+        .filter-select:focus {
+            outline: none;
+            border-color: var(--color-accent);
+        }
+
+        .date-range {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.75rem;
+        }
+
+        .draw-controls {
+            display: flex;
+            gap: 0.5rem;
+            margin-top: 0.75rem;
+        }
+
+        .btn-draw {
+            flex: 1;
+            padding: 0.5rem;
+            background: var(--color-surface-hover);
+            border: 1px solid var(--color-border);
+            border-radius: 6px;
+            color: var(--color-text);
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-draw:hover {
+            background: #212936;
+        }
+
+        .btn-draw.active {
+            background: var(--color-accent);
+            color: var(--color-bg);
+            border-color: var(--color-accent);
+        }
+
+        /* Map Container */
+        .map-container {
+            flex: 1;
+            position: relative;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Map Controls */
+        .map-style-switcher {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            background: rgba(21, 27, 36, 0.95);
+            border: 1px solid var(--color-border);
+            border-radius: 8px;
+            padding: 0.5rem;
+            backdrop-filter: blur(10px);
+            z-index: 1000;
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .map-style-btn {
+            padding: 0.5rem 0.75rem;
+            background: var(--color-surface-hover);
+            border: 1px solid var(--color-border);
+            border-radius: 4px;
+            color: var(--color-text);
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .map-style-btn:hover {
+            background: #212936;
+        }
+
+        .map-style-btn.active {
+            background: var(--color-accent);
+            color: var(--color-bg);
+            border-color: var(--color-accent);
+        }
+
+        .color-mode-switcher {
+            position: absolute;
+            bottom: 8rem;
+            left: 2rem;
+            background: rgba(21, 27, 36, 0.95);
+            border: 1px solid var(--color-border);
+            border-radius: 8px;
+            padding: 1rem;
+            backdrop-filter: blur(10px);
+            z-index: 1000;
+        }
+
+        .color-mode-title {
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--color-text-muted);
+            margin-bottom: 0.75rem;
+        }
+
+        .color-mode-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .color-mode-btn {
+            padding: 0.5rem 0.75rem;
+            background: var(--color-surface-hover);
+            border: 1px solid var(--color-border);
+            border-radius: 4px;
+            color: var(--color-text);
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-align: left;
+        }
+
+        .color-mode-btn:hover {
+            background: #212936;
+        }
+
+        .color-mode-btn.active {
+            background: var(--color-accent);
+            color: var(--color-bg);
+            border-color: var(--color-accent);
+        }
+
+        .legend {
+            position: absolute;
+            bottom: 2rem;
+            left: 2rem;
+            background: rgba(21, 27, 36, 0.95);
+            border: 1px solid var(--color-border);
+            border-radius: 8px;
+            padding: 1rem;
+            backdrop-filter: blur(10px);
+            z-index: 1000;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .legend-title {
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--color-text-muted);
+            margin-bottom: 0.75rem;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .legend-marker {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            flex-shrink: 0;
+        }
+
+        .legend-label {
+            font-size: 0.875rem;
+        }
+
+        /* Incidents Panel */
+        .incidents-panel {
+            width: 400px;
+            background: var(--color-surface);
+            border-left: 1px solid var(--color-border);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .incidents-header {
+            padding: 1rem 1.5rem;
+            border-bottom: 1px solid var(--color-border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .incidents-count {
+            font-size: 0.875rem;
+            color: var(--color-text-muted);
+            font-family: var(--font-mono);
+        }
+
+        .selection-controls {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .btn-small {
+            padding: 0.375rem 0.75rem;
+            font-size: 0.75rem;
+            background: var(--color-bg);
+            border: 1px solid var(--color-border);
+            border-radius: 4px;
+            color: var(--color-text);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-small:hover {
+            background: var(--color-surface-hover);
+        }
+
+        .incidents-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0.5rem;
+        }
+
+        .incident-card {
+            background: var(--color-bg);
+            border: 1px solid var(--color-border);
+            border-radius: 6px;
+            padding: 1rem;
+            margin-bottom: 0.75rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+        }
+
+        .incident-card:hover {
+            border-color: var(--color-accent);
+            transform: translateX(2px);
+        }
+
+        .incident-card.selected {
+            border-color: var(--color-accent);
+            background: rgba(88, 166, 255, 0.05);
+        }
+
+        .incident-checkbox {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+
+        .incident-header {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .incident-marker {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .incident-date {
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            color: var(--color-text-muted);
+        }
+
+        .incident-category {
+            font-size: 0.75rem;
+            font-weight: 500;
+            color: var(--color-text);
+        }
+
+        .incident-subcategory {
+            font-size: 0.75rem;
+            color: var(--color-text-muted);
+            margin-bottom: 0.5rem;
+        }
+
+        .incident-meta {
+            font-size: 0.75rem;
+            color: var(--color-text-muted);
+            margin-bottom: 0.5rem;
+        }
+
+        .incident-description {
+            font-size: 0.875rem;
+            line-height: 1.5;
+            color: var(--color-text);
+        }
+
+        .incident-location {
+            font-size: 0.75rem;
+            color: var(--color-text-muted);
+            margin-top: 0.5rem;
+            font-family: var(--font-mono);
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 10000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 12px;
+            width: 90%;
+            max-width: 900px;
+            max-height: 80vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .modal-header {
+            padding: 1.5rem;
+            border-bottom: 1px solid var(--color-border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .modal-header h2 {
+            font-size: 1.25rem;
+            font-weight: 600;
+        }
+
+        .modal-close {
+            background: none;
+            border: none;
+            color: var(--color-text-muted);
+            font-size: 1.5rem;
+            cursor: pointer;
+            padding: 0;
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+
+        .modal-close:hover {
+            background: var(--color-bg);
+            color: var(--color-text);
+        }
+
+        .modal-body {
+            padding: 1.5rem;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .form-group {
+            margin-bottom: 1.25rem;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 0.875rem;
+            font-weight: 500;
+            margin-bottom: 0.5rem;
+            color: var(--color-text);
+        }
+
+        .form-input,
+        .form-select,
+        .form-textarea {
+            width: 100%;
+            padding: 0.75rem;
+            background: var(--color-bg);
+            border: 1px solid var(--color-border);
+            border-radius: 6px;
+            color: var(--color-text);
+            font-family: var(--font-main);
+            font-size: 0.875rem;
+        }
+
+        .form-textarea {
+            min-height: 120px;
+            resize: vertical;
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+        }
+
+        .modal-footer {
+            padding: 1.5rem;
+            border-top: 1px solid var(--color-border);
+            display: flex;
+            justify-content: flex-end;
+            gap: 0.75rem;
+        }
+
+        /* Export Modal */
+        .export-tabs {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .export-tab {
+            padding: 0.625rem 1.25rem;
+            background: var(--color-bg);
+            border: 1px solid var(--color-border);
+            border-radius: 6px;
+            color: var(--color-text);
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+
+        .export-tab:hover {
+            background: var(--color-surface-hover);
+        }
+
+        .export-tab.active {
+            background: var(--color-accent);
+            color: var(--color-bg);
+            border-color: var(--color-accent);
+        }
+
+        .export-preview {
+            background: var(--color-bg);
+            border: 1px solid var(--color-border);
+            border-radius: 6px;
+            padding: 1.5rem;
+            min-height: 400px;
+            max-height: 500px;
+            overflow-y: auto;
+            font-family: var(--font-mono);
+            font-size: 0.875rem;
+            line-height: 1.6;
+        }
+
+        .export-preview img {
+            max-width: 100%;
+            border-radius: 4px;
+        }
+
+        /* Report Modal */
+        .report-content {
+            background: var(--color-bg);
+            border: 1px solid var(--color-border);
+            border-radius: 6px;
+            padding: 1.5rem;
+            font-family: var(--font-mono);
+            font-size: 0.875rem;
+            line-height: 1.8;
+            white-space: pre-wrap;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+
+        .report-meta {
+            display: flex;
+            gap: 2rem;
+            margin-bottom: 1rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid var(--color-border);
+        }
+
+        .report-meta-item {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+
+        .report-meta-label {
+            font-size: 0.75rem;
+            color: var(--color-text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .report-meta-value {
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--color-bg);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--color-border);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #3a4551;
+        }
+
+        /* Empty State */
+        .empty-state {
+            text-align: center;
+            padding: 3rem 1.5rem;
+            color: var(--color-text-muted);
+        }
+
+        .empty-state-icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            opacity: 0.5;
+        }
+
+        .empty-state-text {
+            font-size: 0.875rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-title">
+                <h1>🗺️ Suivi des Incidents Sécuritaires</h1>
+                <span class="header-badge" id="totalCount">0 incidents</span>
+            </div>
+            <div class="header-actions">
+                <button class="btn btn-secondary" onclick="openAddIncidentModal()">
+                    ➕ Nouvel Incident
+                </button>
+                <button class="btn btn-primary" onclick="generateReport()">
+                    📄 Rapport Hebdomadaire
+                </button>
+                <button class="btn btn-secondary" onclick="openExportModal()">
+                    💾 Exporter
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <!-- Filters Panel -->
+            <aside class="filters-panel">
+                <div class="filter-section">
+                    <label class="filter-label">Période</label>
+                    <div class="date-range">
+                        <input type="date" class="filter-input" id="dateFrom" onchange="applyFilters()">
+                        <input type="date" class="filter-input" id="dateTo" onchange="applyFilters()">
+                    </div>
+                </div>
+
+                <div class="filter-section">
+                    <label class="filter-label">Catégorie</label>
+                    <select class="filter-select" id="categoryFilter" onchange="onCategoryChange()">
+                        <option value="">Toutes les catégories</option>
+                        <option value="Terrorisme">Terrorisme</option>
+                        <option value="Criminalité">Criminalité</option>
+                        <option value="Sociopolitique">Sociopolitique</option>
+                    </select>
+                </div>
+
+                <div class="filter-section">
+                    <label class="filter-label">Sous-catégorie</label>
+                    <select class="filter-select" id="subcategoryFilter" onchange="applyFilters()">
+                        <option value="">Toutes les sous-catégories</option>
+                    </select>
+                </div>
+
+                <div class="filter-section">
+                    <label class="filter-label">Acteur</label>
+                    <select class="filter-select" id="actorFilter" onchange="applyFilters()">
+                        <option value="">Tous les acteurs</option>
+                    </select>
+                </div>
+
+                <div class="filter-section">
+                    <label class="filter-label">Cible</label>
+                    <select class="filter-select" id="targetFilter" onchange="applyFilters()">
+                        <option value="">Toutes les cibles</option>
+                    </select>
+                </div>
+
+                <div class="filter-section">
+                    <label class="filter-label">Pays</label>
+                    <select class="filter-select" id="countryFilter" onchange="applyFilters()">
+                        <option value="">Tous les pays</option>
+                    </select>
+                </div>
+
+                <div class="filter-section">
+                    <label class="filter-label">Recherche</label>
+                    <input type="text" class="filter-input" id="keywordFilter" placeholder="Mot-clé..." oninput="applyFilters()">
+                </div>
+
+                <div class="filter-section">
+                    <label class="filter-label">Sélection géographique</label>
+                    <div class="draw-controls">
+                        <button class="btn-draw" id="drawPolygonBtn" onclick="toggleDrawMode()">
+                            ✏️ Dessiner zone
+                        </button>
+                        <button class="btn-draw" onclick="clearPolygon()">
+                            🗑️ Effacer
+                        </button>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Map Container -->
+            <div class="map-container">
+                <div id="map"></div>
+                
+                <!-- Map Style Switcher -->
+                <div class="map-style-switcher">
+                    <button class="map-style-btn active" onclick="changeMapStyle('dark')" data-style="dark">
+                        🌙 Sombre
+                    </button>
+                    <button class="map-style-btn" onclick="changeMapStyle('light')" data-style="light">
+                        ☀️ Clair
+                    </button>
+                    <button class="map-style-btn" onclick="changeMapStyle('satellite')" data-style="satellite">
+                        🛰️ Satellite
+                    </button>
+                </div>
+
+                <!-- Color Mode Switcher -->
+                <div class="color-mode-switcher">
+                    <div class="color-mode-title">Coloration des points</div>
+                    <div class="color-mode-buttons">
+                        <button class="color-mode-btn active" onclick="changeColorMode('category')" data-mode="category">
+                            Par Catégorie
+                        </button>
+                        <button class="color-mode-btn" onclick="changeColorMode('subcategory')" data-mode="subcategory">
+                            Par Sous-catégorie
+                        </button>
+                        <button class="color-mode-btn" onclick="changeColorMode('actor')" data-mode="actor">
+                            Par Acteur
+                        </button>
+                        <button class="color-mode-btn" onclick="changeColorMode('target')" data-mode="target">
+                            Par Cible
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Legend -->
+                <div class="legend" id="legend">
+                    <div class="legend-title">Légende</div>
+                    <div id="legendContent"></div>
+                </div>
+            </div>
+
+            <!-- Incidents Panel -->
+            <aside class="incidents-panel">
+                <div class="incidents-header">
+                    <div class="incidents-count" id="incidentCount">0 incidents affichés</div>
+                    <div class="selection-controls">
+                        <button class="btn-small" onclick="selectAll()">Tout sélectionner</button>
+                        <button class="btn-small" onclick="selectNone()">Aucun</button>
+                    </div>
+                </div>
+                <div class="incidents-list" id="incidentsList">
+                    <div class="empty-state">
+                        <div class="empty-state-icon">📍</div>
+                        <div class="empty-state-text">Aucun incident à afficher<br>Ajoutez votre premier incident</div>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </div>
+
+    <!-- Add/Edit Incident Modal -->
+    <div class="modal" id="incidentModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modalTitle">Nouvel Incident</h2>
+                <button class="modal-close" onclick="closeModal('incidentModal')">×</button>
+            </div>
+            <div class="modal-body">
+                <form id="incidentForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Date *</label>
+                            <input type="date" class="form-input" id="incidentDate" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Pays *</label>
+                            <input type="text" class="form-input" id="incidentCountry" placeholder="Ex: Burkina Faso" required>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Catégorie *</label>
+                            <select class="form-select" id="incidentCategory" onchange="updateSubcategories()" required>
+                                <option value="">Sélectionner...</option>
+                                <option value="Terrorisme">Terrorisme</option>
+                                <option value="Criminalité">Criminalité</option>
+                                <option value="Sociopolitique">Sociopolitique</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Sous-catégorie *</label>
+                            <select class="form-select" id="incidentSubcategory" required>
+                                <option value="">Sélectionner une catégorie d'abord</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Acteur *</label>
+                            <input type="text" class="form-input" id="incidentActor" placeholder="Ex: GSIM, État islamique..." required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Cible *</label>
+                            <input type="text" class="form-input" id="incidentTarget" placeholder="Ex: VDP, FDS, Civils..." required>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Latitude *</label>
+                            <input type="number" step="0.000001" class="form-input" id="incidentLat" placeholder="Ex: 12.3456" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Longitude *</label>
+                            <input type="number" step="0.000001" class="form-input" id="incidentLng" placeholder="Ex: -1.5234" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Description *</label>
+                        <textarea class="form-textarea" id="incidentDescription" placeholder="Décrivez l'incident..." required></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closeModal('incidentModal')">Annuler</button>
+                <button class="btn btn-primary" onclick="saveIncident()">💾 Enregistrer</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Export Modal -->
+    <div class="modal" id="exportModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Exporter les données</h2>
+                <button class="modal-close" onclick="closeModal('exportModal')">×</button>
+            </div>
+            <div class="modal-body">
+                <div class="export-tabs">
+                    <button class="export-tab active" onclick="switchExportTab('csv')" data-tab="csv">
+                        📊 CSV
+                    </button>
+                    <button class="export-tab" onclick="switchExportTab('jpeg')" data-tab="jpeg">
+                        🖼️ JPEG
+                    </button>
+                </div>
+                <div class="export-preview" id="exportPreview">
+                    <div class="empty-state">
+                        <div class="empty-state-icon">📄</div>
+                        <div class="empty-state-text">Génération en cours...</div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closeModal('exportModal')">Fermer</button>
+                <button class="btn btn-primary" onclick="downloadExport()" id="downloadBtn">
+                    💾 Télécharger
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Report Modal -->
+    <div class="modal" id="reportModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Rapport Hebdomadaire</h2>
+                <button class="modal-close" onclick="closeModal('reportModal')">×</button>
+            </div>
+            <div class="modal-body">
+                <div class="report-meta" id="reportMeta"></div>
+                <div class="report-content" id="reportContent"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closeModal('reportModal')">Fermer</button>
+                <button class="btn btn-primary" onclick="copyReport()">📋 Copier</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+    <script>
+        // Data Structure
+        let incidents = [];
+        let filteredIncidents = [];
+        let selectedIncidents = new Set();
+        let map, markersLayer, drawnItems, drawControl;
+        let isDrawing = false;
+        let currentBaseLayer;
+        let baseLayers = {};
+        let currentColorMode = 'category';
+        let currentExportTab = 'csv';
+        let capturedMapImage = null;
+
+        // Subcategories mapping
+        const subcategories = {
+            'Terrorisme': ['Attaque à l\'EEI', 'Attaque complexe', 'Attentat suicide', 'Embuscade', 'Revendication', 'Autre'],
+            'Criminalité': ['Enlèvement', 'Vol à main armée', 'Braquage', 'Homicide', 'Agression', 'Autre'],
+            'Sociopolitique': ['Manifestation pacifique', 'Manifestation violente', 'Émeute', 'Grève', 'Coup d\'État', 'Autre']
+        };
+
+        // Category colors
+        const categoryColors = {
+            'Terrorisme': '#ff6b6b',
+            'Criminalité': '#64b5f6',
+            'Sociopolitique': '#ffd93d'
+        };
+
+        // Color palette for dynamic coloring
+        const colorPalette = [
+            '#ff6b6b', '#64b5f6', '#ffd93d', '#4ade80', '#a78bfa', 
+            '#fb923c', '#f472b6', '#06b6d4', '#84cc16', '#f59e0b'
+        ];
+
+        function getColorForValue(value, mode) {
+            if (mode === 'category') {
+                return categoryColors[value] || '#808080';
+            }
+            
+            // For other modes, generate consistent colors
+            const uniqueValues = [...new Set(incidents.map(i => {
+                if (mode === 'subcategory') return i.subcategory;
+                if (mode === 'actor') return i.actor;
+                if (mode === 'target') return i.target;
+                return '';
+            }))].filter(v => v).sort();
+            
+            const index = uniqueValues.indexOf(value);
+            return index >= 0 ? colorPalette[index % colorPalette.length] : '#808080';
+        }
+
+        function getIncidentColor(incident) {
+            switch(currentColorMode) {
+                case 'category':
+                    return getColorForValue(incident.category, 'category');
+                case 'subcategory':
+                    return getColorForValue(incident.subcategory, 'subcategory');
+                case 'actor':
+                    return getColorForValue(incident.actor, 'actor');
+                case 'target':
+                    return getColorForValue(incident.target, 'target');
+                default:
+                    return '#808080';
+            }
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            initMap();
+            loadSampleData();
+            updateFilters();
+            applyFilters();
+            
+            // Set default date range (last 7 days)
+            const today = new Date();
+            const lastWeek = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
+            document.getElementById('dateTo').valueAsDate = today;
+            document.getElementById('dateFrom').valueAsDate = lastWeek;
+        });
+
+        // Initialize Map
+        function initMap() {
+            map = L.map('map').setView([12.3714, -1.5197], 7);
+
+            // Define base layers
+            baseLayers.dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                subdomains: 'abcd',
+                maxZoom: 20
+            });
+
+            baseLayers.light = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                subdomains: 'abcd',
+                maxZoom: 20
+            });
+
+            baseLayers.satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: 'Tiles &copy; Esri',
+                maxZoom: 20
+            });
+
+            currentBaseLayer = baseLayers.dark;
+            currentBaseLayer.addTo(map);
+
+            markersLayer = L.layerGroup().addTo(map);
+            
+            // Initialize drawing
+            drawnItems = new L.FeatureGroup();
+            map.addLayer(drawnItems);
+
+            drawControl = new L.Control.Draw({
+                draw: {
+                    polygon: {
+                        allowIntersection: false,
+                        shapeOptions: {
+                            color: '#58a6ff',
+                            fillOpacity: 0.2
+                        }
+                    },
+                    polyline: false,
+                    rectangle: false,
+                    circle: false,
+                    marker: false,
+                    circlemarker: false
+                },
+                edit: {
+                    featureGroup: drawnItems,
+                    remove: false
+                }
+            });
+
+            map.on(L.Draw.Event.CREATED, function(e) {
+                drawnItems.clearLayers();
+                drawnItems.addLayer(e.layer);
+                filterByPolygon(e.layer);
+                isDrawing = false;
+                document.getElementById('drawPolygonBtn').classList.remove('active');
+            });
+        }
+
+        // Change map style
+        function changeMapStyle(style) {
+            if (currentBaseLayer) {
+                map.removeLayer(currentBaseLayer);
+            }
+            
+            currentBaseLayer = baseLayers[style];
+            currentBaseLayer.addTo(map);
+
+            // Update active button
+            document.querySelectorAll('.map-style-btn').forEach(btn => {
+                btn.classList.remove('active');
+                if (btn.dataset.style === style) {
+                    btn.classList.add('active');
+                }
+            });
+        }
+
+        // Change color mode
+        function changeColorMode(mode) {
+            currentColorMode = mode;
+            
+            // Update active button
+            document.querySelectorAll('.color-mode-btn').forEach(btn => {
+                btn.classList.remove('active');
+                if (btn.dataset.mode === mode) {
+                    btn.classList.add('active');
+                }
+            });
+
+            updateMap();
+            updateLegend();
+        }
+
+        // Update legend based on color mode
+        function updateLegend() {
+            const legendContent = document.getElementById('legendContent');
+            let items = [];
+
+            switch(currentColorMode) {
+                case 'category':
+                    items = Object.keys(categoryColors).map(cat => ({
+                        label: cat,
+                        color: categoryColors[cat]
+                    }));
+                    break;
+                case 'subcategory':
+                    items = [...new Set(incidents.map(i => i.subcategory))].filter(v => v).sort().map(sub => ({
+                        label: sub,
+                        color: getColorForValue(sub, 'subcategory')
+                    }));
+                    break;
+                case 'actor':
+                    items = [...new Set(incidents.map(i => i.actor))].filter(v => v).sort().map(actor => ({
+                        label: actor,
+                        color: getColorForValue(actor, 'actor')
+                    }));
+                    break;
+                case 'target':
+                    items = [...new Set(incidents.map(i => i.target))].filter(v => v).sort().map(target => ({
+                        label: target,
+                        color: getColorForValue(target, 'target')
+                    }));
+                    break;
+            }
+
+            legendContent.innerHTML = items.map(item => `
+                <div class="legend-item">
+                    <div class="legend-marker" style="background: ${item.color};"></div>
+                    <div class="legend-label">${item.label}</div>
+                </div>
+            `).join('');
+        }
+
+        // Load Sample Data
+        function loadSampleData() {
+            incidents = [
+                {
+                    id: 1,
+                    date: '2024-04-18',
+                    category: 'Terrorisme',
+                    subcategory: 'Attaque complexe',
+                    actor: 'GSIM',
+                    target: 'VDP',
+                    description: 'À Bango, dans la commune de Thiou (Yatenga, Nord), le Groupe de soutien à l\'islam et aux musulmans (GSIM) a attaqué un poste de Volontaires pour la défense de la patrie (VDP), le bilan fait état de 2 VDP tués ainsi que des motos, des fusils et des munitions saisis.',
+                    latitude: 13.7667,
+                    longitude: -2.4167,
+                    country: 'Burkina Faso'
+                },
+                {
+                    id: 2,
+                    date: '2024-04-21',
+                    category: 'Terrorisme',
+                    subcategory: 'Attaque à l\'EEI',
+                    actor: 'GSIM',
+                    target: 'VDP',
+                    description: 'Près de Ouahigouya (Yatenga, Nord), le GSIM a revendiqué avoir mené une attaque à l\'engin explosif improvisé (EEI) contre une patrouille de Volontaires pour la défense de la patrie (VDP), le bilan fait état de plusieurs VDP tués et d\'une moto détruite.',
+                    latitude: 13.5822,
+                    longitude: -2.4214,
+                    country: 'Burkina Faso'
+                },
+                {
+                    id: 3,
+                    date: '2024-04-22',
+                    category: 'Terrorisme',
+                    subcategory: 'Attaque complexe',
+                    actor: 'GSIM',
+                    target: 'FDS',
+                    description: 'À Bagmoussa, dans la commune de Soudougui (Koulpélogo, Centre-Est), plusieurs dizaines de combattants du GSIM ont mené une attaque complexe contre la localité. Le GSIM a revendiqué avoir pris le contrôle du poste des Forces de Défense et de Sécurité (FDS). Le bilan fait état de 23 FDS et VDP tués.',
+                    latitude: 11.9333,
+                    longitude: 0.1833,
+                    country: 'Burkina Faso'
+                },
+                {
+                    id: 4,
+                    date: '2024-04-23',
+                    category: 'Terrorisme',
+                    subcategory: 'Attaque complexe',
+                    actor: 'GSIM',
+                    target: 'VDP',
+                    description: 'À Bango, dans la commune de Thiou (Yatenga, Nord), le GSIM a attaqué un poste de VDP et en a pris le contrôle, le bilan fait état de pertes humaines non précisées et d\'équipements potentiellement saisis.',
+                    latitude: 13.7667,
+                    longitude: -2.4167,
+                    country: 'Burkina Faso'
+                }
+            ];
+        }
+
+        // Update all filters
+        function updateFilters() {
+            updateCountryFilter();
+            updateActorFilter();
+            updateTargetFilter();
+        }
+
+        // Update country filter
+        function updateCountryFilter() {
+            const countries = [...new Set(incidents.map(i => i.country))].sort();
+            const select = document.getElementById('countryFilter');
+            select.innerHTML = '<option value="">Tous les pays</option>';
+            countries.forEach(country => {
+                select.innerHTML += `<option value="${country}">${country}</option>`;
+            });
+        }
+
+        // Update actor filter
+        function updateActorFilter() {
+            const actors = [...new Set(incidents.map(i => i.actor))].filter(a => a).sort();
+            const select = document.getElementById('actorFilter');
+            select.innerHTML = '<option value="">Tous les acteurs</option>';
+            actors.forEach(actor => {
+                select.innerHTML += `<option value="${actor}">${actor}</option>`;
+            });
+        }
+
+        // Update target filter
+        function updateTargetFilter() {
+            const targets = [...new Set(incidents.map(i => i.target))].filter(t => t).sort();
+            const select = document.getElementById('targetFilter');
+            select.innerHTML = '<option value="">Toutes les cibles</option>';
+            targets.forEach(target => {
+                select.innerHTML += `<option value="${target}">${target}</option>`;
+            });
+        }
+
+        // Update subcategories based on category
+        function updateSubcategories() {
+            const category = document.getElementById('incidentCategory').value;
+            const select = document.getElementById('incidentSubcategory');
+            
+            select.innerHTML = '<option value="">Sélectionner...</option>';
+            if (category && subcategories[category]) {
+                subcategories[category].forEach(sub => {
+                    select.innerHTML += `<option value="${sub}">${sub}</option>`;
+                });
+            }
+        }
+
+        // Category filter change
+        function onCategoryChange() {
+            const category = document.getElementById('categoryFilter').value;
+            const subSelect = document.getElementById('subcategoryFilter');
+            
+            subSelect.innerHTML = '<option value="">Toutes les sous-catégories</option>';
+            if (category && subcategories[category]) {
+                subcategories[category].forEach(sub => {
+                    subSelect.innerHTML += `<option value="${sub}">${sub}</option>`;
+                });
+            }
+            applyFilters();
+        }
+
+        // Apply filters
+        function applyFilters() {
+            const dateFrom = document.getElementById('dateFrom').value;
+            const dateTo = document.getElementById('dateTo').value;
+            const category = document.getElementById('categoryFilter').value;
+            const subcategory = document.getElementById('subcategoryFilter').value;
+            const actor = document.getElementById('actorFilter').value;
+            const target = document.getElementById('targetFilter').value;
+            const country = document.getElementById('countryFilter').value;
+            const keyword = document.getElementById('keywordFilter').value.toLowerCase();
+
+            filteredIncidents = incidents.filter(incident => {
+                if (dateFrom && incident.date < dateFrom) return false;
+                if (dateTo && incident.date > dateTo) return false;
+                if (category && incident.category !== category) return false;
+                if (subcategory && incident.subcategory !== subcategory) return false;
+                if (actor && incident.actor !== actor) return false;
+                if (target && incident.target !== target) return false;
+                if (country && incident.country !== country) return false;
+                if (keyword && !incident.description.toLowerCase().includes(keyword)) return false;
+                return true;
+            });
+
+            updateMap();
+            updateIncidentsList();
+            updateCounts();
+            updateLegend();
+        }
+
+        // Filter by polygon
+        function filterByPolygon(polygon) {
+            const bounds = polygon.getBounds();
+            
+            filteredIncidents = filteredIncidents.filter(incident => {
+                const latLng = L.latLng(incident.latitude, incident.longitude);
+                return bounds.contains(latLng);
+            });
+
+            updateMap();
+            updateIncidentsList();
+            updateCounts();
+        }
+
+        // Update map markers
+        function updateMap() {
+            markersLayer.clearLayers();
+
+            filteredIncidents.forEach(incident => {
+                const color = getIncidentColor(incident);
+                const marker = L.circleMarker([incident.latitude, incident.longitude], {
+                    radius: 8,
+                    fillColor: color,
+                    color: '#fff',
+                    weight: 2,
+                    opacity: 1,
+                    fillOpacity: 0.8
+                });
+
+                marker.bindPopup(`
+                    <div style="font-family: var(--font-main); min-width: 200px;">
+                        <strong style="color: ${color};">${incident.category}</strong><br>
+                        <small>${incident.subcategory}</small><br>
+                        <small>Acteur: ${incident.actor} | Cible: ${incident.target}</small><br>
+                        <small>${incident.date}</small><br>
+                        <p style="margin-top: 0.5rem; font-size: 0.875rem;">${incident.description.substring(0, 100)}...</p>
+                    </div>
+                `);
+
+                marker.on('click', () => {
+                    toggleIncidentSelection(incident.id);
+                });
+
+                marker.addTo(markersLayer);
+            });
+
+            if (filteredIncidents.length > 0) {
+                const bounds = L.latLngBounds(filteredIncidents.map(i => [i.latitude, i.longitude]));
+                map.fitBounds(bounds, { padding: [50, 50] });
+            }
+        }
+
+        // Update incidents list
+        function updateIncidentsList() {
+            const list = document.getElementById('incidentsList');
+            
+            if (filteredIncidents.length === 0) {
+                list.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">🔍</div>
+                        <div class="empty-state-text">Aucun incident ne correspond aux filtres</div>
+                    </div>
+                `;
+                return;
+            }
+
+            list.innerHTML = filteredIncidents.map(incident => `
+                <div class="incident-card ${selectedIncidents.has(incident.id) ? 'selected' : ''}" onclick="toggleIncidentSelection(${incident.id})">
+                    <input type="checkbox" class="incident-checkbox" ${selectedIncidents.has(incident.id) ? 'checked' : ''} onclick="event.stopPropagation(); toggleIncidentSelection(${incident.id})">
+                    <div class="incident-header">
+                        <div class="incident-marker" style="background: ${getIncidentColor(incident)};"></div>
+                        <span class="incident-date">${formatDate(incident.date)}</span>
+                        <span class="incident-category">${incident.category}</span>
+                    </div>
+                    <div class="incident-subcategory">${incident.subcategory}</div>
+                    <div class="incident-meta">👤 ${incident.actor} → 🎯 ${incident.target}</div>
+                    <div class="incident-description">${incident.description}</div>
+                    <div class="incident-location">📍 ${incident.country}</div>
+                </div>
+            `).join('');
+        }
+
+        // Update counts
+        function updateCounts() {
+            document.getElementById('totalCount').textContent = `${incidents.length} incidents`;
+            document.getElementById('incidentCount').textContent = `${filteredIncidents.length} incidents affichés`;
+        }
+
+        // Toggle incident selection
+        function toggleIncidentSelection(id) {
+            if (selectedIncidents.has(id)) {
+                selectedIncidents.delete(id);
+            } else {
+                selectedIncidents.add(id);
+            }
+            updateIncidentsList();
+        }
+
+        // Select all visible incidents
+        function selectAll() {
+            filteredIncidents.forEach(incident => selectedIncidents.add(incident.id));
+            updateIncidentsList();
+        }
+
+        // Deselect all
+        function selectNone() {
+            selectedIncidents.clear();
+            updateIncidentsList();
+        }
+
+        // Toggle draw mode
+        function toggleDrawMode() {
+            if (isDrawing) {
+                map.removeControl(drawControl);
+                isDrawing = false;
+                document.getElementById('drawPolygonBtn').classList.remove('active');
+            } else {
+                map.addControl(drawControl);
+                isDrawing = true;
+                document.getElementById('drawPolygonBtn').classList.add('active');
+                new L.Draw.Polygon(map, drawControl.options.draw.polygon).enable();
+            }
+        }
+
+        // Clear polygon
+        function clearPolygon() {
+            drawnItems.clearLayers();
+            applyFilters();
+        }
+
+        // Modal functions
+        function openAddIncidentModal() {
+            document.getElementById('incidentForm').reset();
+            document.getElementById('modalTitle').textContent = 'Nouvel Incident';
+            document.getElementById('incidentDate').valueAsDate = new Date();
+            document.getElementById('incidentModal').classList.add('active');
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+
+        // Save incident
+        function saveIncident() {
+            const form = document.getElementById('incidentForm');
+            if (!form.checkValidity()) {
+                form.reportValidity();
+                return;
+            }
+
+            const newIncident = {
+                id: incidents.length + 1,
+                date: document.getElementById('incidentDate').value,
+                category: document.getElementById('incidentCategory').value,
+                subcategory: document.getElementById('incidentSubcategory').value,
+                actor: document.getElementById('incidentActor').value,
+                target: document.getElementById('incidentTarget').value,
+                description: document.getElementById('incidentDescription').value,
+                latitude: parseFloat(document.getElementById('incidentLat').value),
+                longitude: parseFloat(document.getElementById('incidentLng').value),
+                country: document.getElementById('incidentCountry').value
+            };
+
+            incidents.push(newIncident);
+            updateFilters();
+            applyFilters();
+            closeModal('incidentModal');
+        }
+
+        // Generate weekly report
+        function generateReport() {
+            const country = document.getElementById('countryFilter').value || 'Tous les pays';
+            const selectedIncidentsList = incidents.filter(i => selectedIncidents.has(i.id));
+            
+            if (selectedIncidentsList.length === 0) {
+                alert('Veuillez sélectionner au moins un incident pour générer le rapport.');
+                return;
+            }
+
+            selectedIncidentsList.sort((a, b) => a.date.localeCompare(b.date));
+
+            let reportText = '';
+            selectedIncidentsList.forEach(incident => {
+                const formattedDate = formatDateFull(incident.date);
+                reportText += `* ${formattedDate} : ${incident.description}\n\n`;
+            });
+
+            document.getElementById('reportMeta').innerHTML = `
+                <div class="report-meta-item">
+                    <div class="report-meta-label">Pays</div>
+                    <div class="report-meta-value">${country}</div>
+                </div>
+                <div class="report-meta-item">
+                    <div class="report-meta-label">Incidents</div>
+                    <div class="report-meta-value">${selectedIncidentsList.length}</div>
+                </div>
+                <div class="report-meta-item">
+                    <div class="report-meta-label">Période</div>
+                    <div class="report-meta-value">${formatDateFull(selectedIncidentsList[0].date)} - ${formatDateFull(selectedIncidentsList[selectedIncidentsList.length - 1].date)}</div>
+                </div>
+            `;
+            
+            document.getElementById('reportContent').textContent = reportText;
+            document.getElementById('reportModal').classList.add('active');
+        }
+
+        // Copy report to clipboard
+        function copyReport() {
+            const reportText = document.getElementById('reportContent').textContent;
+            navigator.clipboard.writeText(reportText).then(() => {
+                alert('Rapport copié dans le presse-papier !');
+            });
+        }
+
+        // Export modal functions
+        function openExportModal() {
+            if (selectedIncidents.size === 0) {
+                alert('Veuillez sélectionner au moins un incident à exporter.');
+                return;
+            }
+            
+            document.getElementById('exportModal').classList.add('active');
+            currentExportTab = 'csv';
+            switchExportTab('csv');
+        }
+
+        function switchExportTab(tab) {
+            currentExportTab = tab;
+            
+            // Update active tab button
+            document.querySelectorAll('.export-tab').forEach(btn => {
+                btn.classList.remove('active');
+                if (btn.dataset.tab === tab) {
+                    btn.classList.add('active');
+                }
+            });
+
+            // Generate preview
+            const preview = document.getElementById('exportPreview');
+            
+            if (tab === 'csv') {
+                generateCSVPreview();
+            } else if (tab === 'jpeg') {
+                generateJPEGPreview();
+            }
+        }
+
+        function generateCSVPreview() {
+            const selectedIncidentsList = incidents.filter(i => selectedIncidents.has(i.id));
+            
+            let csv = 'Date,Catégorie,Sous-catégorie,Acteur,Cible,Pays,Latitude,Longitude,Description\n';
+            selectedIncidentsList.forEach(incident => {
+                csv += `"${incident.date}","${incident.category}","${incident.subcategory}","${incident.actor}","${incident.target}","${incident.country}",${incident.latitude},${incident.longitude},"${incident.description.replace(/"/g, '""')}"\n`;
+            });
+
+            document.getElementById('exportPreview').innerHTML = `<pre style="white-space: pre-wrap; word-wrap: break-word;">${csv}</pre>`;
+        }
+
+        function generateJPEGPreview() {
+            document.getElementById('exportPreview').innerHTML = `
+                <div class="empty-state">
+                    <div class="empty-state-icon">📸</div>
+                    <div class="empty-state-text">Capture de la carte en cours...</div>
+                </div>
+            `;
+
+            // Capture map
+            setTimeout(() => {
+                html2canvas(document.getElementById('map'), {
+                    useCORS: true,
+                    allowTaint: true,
+                    backgroundColor: '#0a0e14'
+                }).then(canvas => {
+                    capturedMapImage = canvas.toDataURL('image/jpeg', 0.9);
+                    document.getElementById('exportPreview').innerHTML = `
+                        <img src="${capturedMapImage}" alt="Carte des incidents" style="max-width: 100%; border-radius: 4px;">
+                    `;
+                });
+            }, 100);
+        }
+
+        function downloadExport() {
+            if (currentExportTab === 'csv') {
+                downloadCSV();
+            } else if (currentExportTab === 'jpeg') {
+                downloadJPEG();
+            }
+        }
+
+        function downloadCSV() {
+            const selectedIncidentsList = incidents.filter(i => selectedIncidents.has(i.id));
+            
+            let csv = 'Date,Catégorie,Sous-catégorie,Acteur,Cible,Pays,Latitude,Longitude,Description\n';
+            selectedIncidentsList.forEach(incident => {
+                csv += `"${incident.date}","${incident.category}","${incident.subcategory}","${incident.actor}","${incident.target}","${incident.country}",${incident.latitude},${incident.longitude},"${incident.description.replace(/"/g, '""')}"\n`;
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `incidents_${new Date().toISOString().split('T')[0]}.csv`;
+            link.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function downloadJPEG() {
+            if (!capturedMapImage) {
+                alert('Veuillez attendre que la capture soit terminée.');
+                return;
+            }
+
+            const link = document.createElement('a');
+            link.href = capturedMapImage;
+            link.download = `carte_incidents_${new Date().toISOString().split('T')[0]}.jpeg`;
+            link.click();
+        }
+
+        // Format date helpers
+        function formatDate(dateStr) {
+            const date = new Date(dateStr);
+            return date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        }
+
+        function formatDateFull(dateStr) {
+            const date = new Date(dateStr);
+            return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+        }
+    </script>
+</body>
+</html>
